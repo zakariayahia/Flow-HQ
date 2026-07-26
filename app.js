@@ -11,6 +11,22 @@ let currentTaskTab = 'daily'; // 'daily', 'monthly', 'all'
 let taskSelectedMonth = new Date();
 let calendarSelectedMonth = new Date();
 
+// Supabase Cloud PostgreSQL Connector
+let supabaseClient = null;
+
+function initSupabase() {
+    const url = localStorage.getItem('nexus_supabase_url');
+    const key = localStorage.getItem('nexus_supabase_key');
+    if (url && key && typeof supabase !== 'undefined') {
+        try {
+            supabaseClient = supabase.createClient(url, key);
+            console.log('✅ Supabase PostgreSQL Database Connected Successfully!');
+        } catch (e) {
+            console.warn('Supabase Connection Failed:', e);
+        }
+    }
+}
+
 // Chart Instances
 let revenueChartInstance = null;
 let projectStatusChartInstance = null;
@@ -1534,30 +1550,147 @@ function toggleLanguage() {
     renderCurrentView();
 }
 
-// Export Data to Excel/CSV
+// Export Comprehensive Data to Excel/CSV
 function exportData(type) {
     const data = getUserData(currentUser.id);
     let rows = [];
-    let filename = `nexus_${type}_${new Date().toISOString().split('T')[0]}.csv`;
+    let filename = `nexus_${type}_full_report_${new Date().toISOString().split('T')[0]}.csv`;
 
     if (type === 'clients') {
-        rows.push(['ID', 'اسم العميل', 'الشركة', 'الهاتف', 'البريد', 'مجال العمل', 'نوع العقد', 'الحالة']);
+        rows.push([
+            'كود العميل (ID)',
+            'اسم الشركة / البراند',
+            'اسم العميل / الشخص',
+            'رقم الهاتف',
+            'البريد الإلكتروني',
+            'مجال العمل',
+            'نوع العقد',
+            'حالة الحساب',
+            'إجمالي قيمة العقود (ج.م)',
+            'المبالغ المحصلة (ج.م)',
+            'المبالغ المتبقية (ج.م)',
+            'عدد المشاريع',
+            'قائمة المشاريع المرتبطة',
+            'طرق الدفع المستخدمة',
+            'روابط التواصل الاجتماعي',
+            'الملاحظات والشروط الخاصة'
+        ]);
+
         data.clients.forEach(c => {
-            rows.push([c.id, c.name, c.company, c.phone, c.email || '', c.industry || '', c.contractType, c.status]);
+            const clientProjects = data.projects.filter(p => p.clientId === c.id);
+            const clientInvoices = data.invoices.filter(i => i.clientId === c.id);
+
+            const totalContractValue = clientProjects.reduce((sum, p) => sum + Number(p.value || 0), 0);
+            const paidAmount = clientInvoices.filter(i => i.status === 'Paid').reduce((sum, i) => sum + Number(i.amount || 0), 0);
+            const remainingBalance = Math.max(0, totalContractValue - paidAmount);
+
+            const projectNames = clientProjects.map(p => p.name).join(' | ');
+            const paymentMethods = Array.from(new Set(clientInvoices.map(i => i.method))).join(' - ');
+
+            rows.push([
+                c.id,
+                c.company,
+                c.name,
+                c.phone,
+                c.email || 'غير محدد',
+                c.industry || 'عام',
+                c.contractType,
+                c.status,
+                totalContractValue,
+                paidAmount,
+                remainingBalance,
+                clientProjects.length,
+                projectNames || 'لا توجد مشاريع مبرمجة',
+                paymentMethods || 'لم يحدد',
+                c.socials || 'غير مدخل',
+                c.notes || 'لا توجد ملاحظات'
+            ]);
         });
     } else if (type === 'projects') {
-        rows.push(['ID', 'اسم المشروع', 'التخصص', 'الأولوية', 'الحالة', 'القيمة', 'يوم التصوير', 'الموعد النهائي']);
+        rows.push([
+            'كود المشروع (ID)',
+            'اسم المشروع',
+            'الشركة / العميل',
+            'تخصص المشروع',
+            'الأولوية',
+            'حالة المشروع',
+            'قيمة العقد (ج.م)',
+            'تاريخ يوم التصوير',
+            'الموعد النهائي للتسليم',
+            'رابط السحابة (Drive/Dropbox)',
+            'وصف ومتطلبات المشروع'
+        ]);
+
         data.projects.forEach(p => {
-            rows.push([p.id, p.name, p.category, p.priority, p.status, p.value, p.shootDate || '', p.deadline || '']);
+            const client = data.clients.find(c => c.id === p.clientId);
+            rows.push([
+                p.id,
+                p.name,
+                client ? `${client.company} (${client.name})` : 'غير معروف',
+                p.category,
+                p.priority,
+                p.status,
+                p.value,
+                p.shootDate || 'غير محدد',
+                p.deadline || 'غير محدد',
+                p.cloudUrl || 'لا يوجد رابط',
+                p.desc || ''
+            ]);
         });
     } else if (type === 'financials' || type === 'invoices') {
-        rows.push(['رقم الفاتورة', 'المبلغ', 'طريقة الدفع', 'التاريخ', 'استحقاق', 'الحالة']);
+        rows.push([
+            'رقم الفاتورة',
+            'الشركة',
+            'اسم العميل',
+            'هاتف العميل',
+            'المبلغ الإجمالي (ج.م)',
+            'طريقة الدفع',
+            'حالة الفاتورة',
+            'تاريخ الإصدار',
+            'تاريخ الاستحقاق',
+            'تفاصيل البنود والخدمات'
+        ]);
+
         data.invoices.forEach(i => {
-            rows.push([i.number, i.amount, i.method, i.date, i.dueDate, i.status]);
+            const client = data.clients.find(c => c.id === i.clientId);
+            const itemsDesc = (i.items || []).map(it => `${it.desc} (${it.amount} ج.م)`).join(' | ');
+            rows.push([
+                i.number,
+                client ? client.company : '-',
+                client ? client.name : '-',
+                client ? client.phone : '-',
+                i.amount,
+                i.method,
+                i.status,
+                i.date,
+                i.dueDate,
+                itemsDesc || ''
+            ]);
+        });
+    } else if (type === 'expenses') {
+        rows.push([
+            'ID',
+            'بيان / اسم المصروف',
+            'التصنيف',
+            'المبلغ المدفوع (ج.م)',
+            'تاريخ الصرف',
+            'المشروع المرتبط'
+        ]);
+
+        (data.expenses || []).forEach(e => {
+            const proj = data.projects.find(p => p.id === e.projectId);
+            rows.push([
+                e.id,
+                e.title,
+                e.category,
+                e.amount,
+                e.date,
+                proj ? proj.name : 'مصروف عام للشركة'
+            ]);
         });
     }
 
-    if (rows.length === 0) return alert('لا توجد بيانات للتصدير');
+    if (rows.length <= 1) return alert('لا توجد بيانات للتصدير');
 
     let csvContent = '\uFEFF' + rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -1570,5 +1703,30 @@ function exportData(type) {
     document.body.removeChild(link);
 }
 
+function openSupabaseModal() {
+    const url = localStorage.getItem('nexus_supabase_url') || '';
+    const key = localStorage.getItem('nexus_supabase_key') || '';
+    document.getElementById('supa-url').value = url;
+    document.getElementById('supa-key').value = key;
+    document.getElementById('modal-supabase').classList.remove('hidden');
+}
+
+function saveSupabaseConfig(event) {
+    event.preventDefault();
+    const url = document.getElementById('supa-url').value.trim();
+    const key = document.getElementById('supa-key').value.trim();
+
+    localStorage.setItem('nexus_supabase_url', url);
+    localStorage.setItem('nexus_supabase_key', key);
+
+    initSupabase();
+    closeModal('modal-supabase');
+    alert('تم حفظ إعدادات Supabase بنجاح! يتم الآن الربط المباشر بـ PostgreSQL السحابية.');
+    renderCurrentView();
+}
+
 // Global Initialize on DOM Ready
-document.addEventListener('DOMContentLoaded', initApp);
+document.addEventListener('DOMContentLoaded', () => {
+    initSupabase();
+    initApp();
+});

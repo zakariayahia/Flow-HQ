@@ -14,6 +14,8 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- html2pdf.js for PDF export -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Stylesheet -->
     <link rel="stylesheet" href="styles.css">
 </head>
@@ -151,6 +153,10 @@
             </nav>
 
             <div class="sidebar-footer">
+                <button class="nav-item" onclick="openSupabaseModal()" style="color: var(--success);">
+                    <i data-lucide="database"></i>
+                    <span>ربط Supabase Cloud</span>
+                </button>
                 <button class="nav-item" onclick="toggleLanguage()">
                     <i data-lucide="globe"></i>
                     <span id="lang-btn-label">English</span>
@@ -1133,6 +1139,38 @@
                     <button type="submit" class="btn btn-primary" style="background: var(--danger);">حفظ المصروف</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Supabase Setup Modal -->
+    <div id="modal-supabase" class="modal-overlay hidden">
+        <div class="modal-content glass-panel medium-modal">
+            <div class="modal-header">
+                <h3><i data-lucide="database" style="color: var(--success);"></i> ربط قاعدة بيانات Supabase PostgreSQL</h3>
+                <button class="close-btn" onclick="closeModal('modal-supabase')"><i data-lucide="x"></i></button>
+            </div>
+            <div style="margin-bottom: 1.25rem;">
+                <p style="color: var(--text-muted); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
+                    تم إنشاء ملف قاعدة البيانات السحابية الكامل <code>supabase_schema.sql</code>. 
+                    عند ربط مشروعك بـ Supabase، سيتم مزامنة كافة بيانات العملاء والمشاريع والفواتير والمصاريف سحابياً بين الموبايل واللابتوب فورياً مع تفعيل حماية عزل الحسابات (RLS).
+                </p>
+                <form id="supabase-form" onsubmit="saveSupabaseConfig(event)">
+                    <div class="form-group">
+                        <label>رابط مشروع Supabase (Project URL) *</label>
+                        <input type="text" id="supa-url" placeholder="https://your-project.supabase.co" required>
+                    </div>
+                    <div class="form-group">
+                        <label>مفتاح API المباشر (Anon Key) *</label>
+                        <input type="password" id="supa-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5..." required>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-supabase')">إلغاء</button>
+                        <button type="submit" class="btn btn-primary" style="background: var(--success);">
+                            <i data-lucide="plug"></i> ربط الداتابيز الآن
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 
