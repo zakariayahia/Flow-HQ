@@ -823,6 +823,12 @@ function setProjectViewMode(mode) {
     renderProjectsView(getUserData(currentUser.id));
 }
 
+function getProjectCategoryBadges(categoryStr) {
+    if (!categoryStr) return '<span class="badge badge-primary">خدمة عامة</span>';
+    const cats = String(categoryStr).split(',').map(s => s.trim());
+    return cats.map(c => `<span class="badge badge-primary" style="margin-left: 2px;">${c}</span>`).join('');
+}
+
 function renderProjectsKanban(data) {
     const columns = [
         { id: 'Not Started', title: 'لم يبدأ بعد', color: 'text-amber' },
@@ -846,8 +852,8 @@ function renderProjectsKanban(data) {
                         const client = data.clients.find(c => c.id === p.clientId);
                         return `
                             <div class="project-kanban-card" onclick="editProject('${p.id}')">
-                                <div class="project-card-meta">
-                                    <span class="badge badge-primary">${p.category}</span>
+                                <div class="project-card-meta" style="flex-wrap: wrap; gap: 4px;">
+                                    ${getProjectCategoryBadges(p.category)}
                                     <span class="badge ${p.priority === 'Critical' ? 'badge-danger' : 'badge-warning'}">${p.priority}</span>
                                 </div>
                                 <div class="project-card-title">${p.name}</div>
@@ -873,7 +879,7 @@ function renderProjectsListTable(data) {
             <tr>
                 <td><strong>${p.name}</strong></td>
                 <td>${client ? client.company : '-'}</td>
-                <td><span class="badge badge-primary">${p.category}</span></td>
+                <td>${getProjectCategoryBadges(p.category)}</td>
                 <td><span class="badge ${p.priority === 'Critical' ? 'badge-danger' : 'badge-warning'}">${p.priority}</span></td>
                 <td><span class="badge badge-purple">${p.status}</span></td>
                 <td>${p.shootDate || '-'}</td>
@@ -896,7 +902,7 @@ function filterProjects() {
 
     const filtered = data.projects.filter(p => {
         const matchesSearch = p.name.toLowerCase().includes(search);
-        const matchesCat = category === 'all' || p.category === category;
+        const matchesCat = category === 'all' || (p.category && String(p.category).includes(category));
         const matchesPrio = priority === 'all' || p.priority === priority;
         return matchesSearch && matchesCat && matchesPrio;
     });
@@ -915,13 +921,22 @@ function openProjectModal(id = null) {
     const clientSelect = document.getElementById('project-client-id');
     clientSelect.innerHTML = data.clients.map(c => `<option value="${c.id}">${c.company} (${c.name})</option>`).join('');
 
+    // Default uncheck all checkboxes first
+    document.querySelectorAll('input[name="proj-categories"]').forEach(cb => cb.checked = false);
+
     if (id) {
         const p = data.projects.find(pr => pr.id === id);
         if (p) {
             document.getElementById('project-id').value = p.id;
             document.getElementById('project-name').value = p.name;
             document.getElementById('project-client-id').value = p.clientId;
-            document.getElementById('project-category').value = p.category;
+            
+            // Check matching category checkboxes
+            const selectedCats = String(p.category || '').split(',').map(s => s.trim());
+            document.querySelectorAll('input[name="proj-categories"]').forEach(cb => {
+                cb.checked = selectedCats.includes(cb.value);
+            });
+
             document.getElementById('project-priority').value = p.priority;
             document.getElementById('project-status').value = p.status;
             document.getElementById('project-value').value = p.value;
@@ -930,6 +945,12 @@ function openProjectModal(id = null) {
             document.getElementById('project-cloud-url').value = p.cloudUrl || '';
             document.getElementById('project-desc').value = p.desc || '';
         }
+    } else {
+        // Default check first 3 checkboxes for new project
+        const defaultCheck = ['Photography', 'Videography', 'Editing'];
+        document.querySelectorAll('input[name="proj-categories"]').forEach(cb => {
+            cb.checked = defaultCheck.includes(cb.value);
+        });
     }
 
     document.getElementById('modal-project').classList.remove('hidden');
@@ -942,11 +963,14 @@ function saveProject(event) {
     const data = getUserData(currentUser.id);
     const id = document.getElementById('project-id').value;
 
+    const selectedCategories = Array.from(document.querySelectorAll('input[name="proj-categories"]:checked')).map(cb => cb.value);
+    const categoryStr = selectedCategories.length > 0 ? selectedCategories.join(', ') : 'Photography';
+
     const newProject = {
         id: id || 'proj_' + Date.now(),
         name: document.getElementById('project-name').value,
         clientId: document.getElementById('project-client-id').value,
-        category: document.getElementById('project-category').value,
+        category: categoryStr,
         priority: document.getElementById('project-priority').value,
         status: document.getElementById('project-status').value,
         value: Number(document.getElementById('project-value').value),
@@ -1161,12 +1185,47 @@ function deleteTask(id) {
    5. FINANCIALS & INVOICING & EXPENSES VIEW
    ========================================================================== */
 
+let selectedFinancialMonth = 'current';
+
+function changeFinancialMonthFilter(val) {
+    selectedFinancialMonth = val;
+    renderFinancialsView(getUserData(currentUser.id));
+}
+
 function renderFinancialsView(data) {
     if (!data.expenses) data.expenses = [];
-    const totalContracts = data.projects.reduce((sum, p) => sum + Number(p.value || 0), 0);
-    const paidAmount = data.invoices.filter(i => i.status === 'Paid').reduce((sum, i) => sum + Number(i.amount || 0), 0);
+
+    // Determine Target Month Filter (YYYY-MM)
+    const now = new Date();
+    const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    
+    const lastMonthDate = new Date();
+    lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
+    const lastMonthStr = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}`;
+
+    let targetMonth = selectedFinancialMonth;
+    if (selectedFinancialMonth === 'current') targetMonth = currentMonthStr;
+    if (selectedFinancialMonth === 'last') targetMonth = lastMonthStr;
+
+    // Filter projects, invoices, and expenses by month
+    const filteredProjects = selectedFinancialMonth === 'all' ? data.projects :
+        data.projects.filter(p => (p.shootDate && p.shootDate.startsWith(targetMonth)) || (p.deadline && p.deadline.startsWith(targetMonth)));
+
+    const filteredInvoices = selectedFinancialMonth === 'all' ? data.invoices :
+        data.invoices.filter(i => (i.date && i.date.startsWith(targetMonth)) || (i.dueDate && i.dueDate.startsWith(targetMonth)));
+
+    const filteredExpenses = selectedFinancialMonth === 'all' ? data.expenses :
+        data.expenses.filter(e => e.date && e.date.startsWith(targetMonth));
+
+    // Calculate metrics
+    const totalProjectsList = selectedFinancialMonth === 'all' || filteredProjects.length === 0 ? data.projects : filteredProjects;
+    const totalInvoicesList = selectedFinancialMonth === 'all' || filteredInvoices.length === 0 ? data.invoices : filteredInvoices;
+    const totalExpensesList = selectedFinancialMonth === 'all' || filteredExpenses.length === 0 ? data.expenses : filteredExpenses;
+
+    const totalContracts = totalProjectsList.reduce((sum, p) => sum + Number(p.value || 0), 0);
+    const paidAmount = totalInvoicesList.filter(i => i.status === 'Paid').reduce((sum, i) => sum + Number(i.amount || 0), 0);
     const remainingAmount = Math.max(0, totalContracts - paidAmount);
-    const totalExpenses = data.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+    const totalExpenses = totalExpensesList.reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
     document.getElementById('fin-total-contracts').innerText = `${totalContracts.toLocaleString()} ج.م`;
     document.getElementById('fin-paid-amount').innerText = `${paidAmount.toLocaleString()} ج.م`;
@@ -1175,7 +1234,7 @@ function renderFinancialsView(data) {
 
     // Render Invoices Table
     const tbodyInv = document.getElementById('invoices-table-body');
-    tbodyInv.innerHTML = data.invoices.map(inv => {
+    tbodyInv.innerHTML = totalInvoicesList.map(inv => {
         const client = data.clients.find(c => c.id === inv.clientId);
         return `
             <tr>
@@ -1192,7 +1251,7 @@ function renderFinancialsView(data) {
 
     // Render Expenses & Equipment Table
     const tbodyExp = document.getElementById('expenses-table-body');
-    tbodyExp.innerHTML = data.expenses.map(exp => {
+    tbodyExp.innerHTML = totalExpensesList.map(exp => {
         return `
             <tr>
                 <td><strong>${exp.title}</strong></td>
