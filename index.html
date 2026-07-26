@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexusCRM - نظام إدارة العملاء والمشاريع</title>
+    <!-- Fonts: Tajawal for Arabic, Inter for English -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- html2pdf.js for PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+    <div id="app" class="app-container">
+        
+        <!-- Auth Screen (Shown when logged out) -->
+        <div id="auth-screen" class="auth-overlay hidden">
+            <div class="auth-card glass-panel">
+                <div class="auth-header">
+                    <div class="logo">
+                        <i data-lucide="layers" class="logo-icon"></i>
+                        <span>Nexus<b>CRM</b></span>
+                    </div>
+                    <h2 id="auth-title">تسجيل الدخول للنظام</h2>
+                    <p id="auth-subtitle">اختر حساباً تجريبياً أو سجل حساباً جديداً بنظام حفظ منفصل</p>
+                </div>
+
+                <!-- Demo User Quick Switcher -->
+                <div class="demo-accounts-section">
+                    <span class="section-label">الحسابات التجريبية (بيانات منفصلة لكل حساب):</span>
+                    <div class="demo-users-grid" id="demo-users-grid">
+                        <!-- Injected via JS -->
+                    </div>
+                </div>
+
+                <div class="divider"><span>أو إدخال البيانات</span></div>
+
+                <form id="auth-form" onsubmit="handleAuthSubmit(event)">
+                    <div class="form-group" id="name-group" style="display: none;">
+                        <label>الاسم بالكامل</label>
+                        <div class="input-with-icon">
+                            <i data-lucide="user"></i>
+                            <input type="text" id="auth-name" placeholder="أحمد محمود">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>البريد الإلكتروني</label>
+                        <div class="input-with-icon">
+                            <i data-lucide="mail"></i>
+                            <input type="email" id="auth-email" placeholder="name@agency.com">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>كلمة المرور</label>
+                        <div class="input-with-icon">
+                            <i data-lucide="lock"></i>
+                            <input type="password" id="auth-password" placeholder="••••••••">
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="role-group" style="display: none;">
+                        <label>الدور الوظيفي</label>
+                        <select id="auth-role">
+                            <option value="Admin">مدير عام (Admin)</option>
+                            <option value="Manager">مدير مشاريع (Manager)</option>
+                            <option value="Employee">موظف / مصمم / مصور (Employee)</option>
+                            <option value="Viewer">ملاحظ فقط (Viewer)</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block" id="auth-submit-btn">
+                        <i data-lucide="log-in"></i>
+                        <span id="auth-btn-text">تسجيل الدخول</span>
+                    </button>
+                </form>
+
+                <div class="auth-toggle">
+                    <span id="auth-toggle-text">ليس لديك حساب؟</span>
+                    <button class="btn-link" onclick="toggleAuthMode()" id="auth-toggle-btn">إنشاء حساب جديد</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sidebar Navigation (Desktop & Tablet) -->
+        <aside class="sidebar glass-panel" id="sidebar">
+            <div class="sidebar-brand">
+                <div class="logo">
+                    <i data-lucide="layers" class="logo-icon"></i>
+                    <span>Nexus<b>CRM</b></span>
+                </div>
+                <button class="mobile-close-btn" onclick="toggleMobileSidebar()">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <div class="current-user-card" onclick="openUserSwitchModal()">
+                <img id="user-avatar-img" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" alt="Avatar" class="avatar">
+                <div class="user-info">
+                    <h4 id="sidebar-user-name">أحمد علي</h4>
+                    <span id="sidebar-user-role" class="role-badge">Admin</span>
+                </div>
+                <i data-lucide="chevrons-up-down" class="switch-icon"></i>
+            </div>
+
+            <nav class="nav-menu">
+                <button class="nav-item active" data-view="dashboard" onclick="switchView('dashboard')">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span data-i18n="nav.dashboard">لوحة التحكم</span>
+                </button>
+
+                <button class="nav-item" data-view="clients" onclick="switchView('clients')">
+                    <i data-lucide="users"></i>
+                    <span data-i18n="nav.clients">إدارة العملاء</span>
+                </button>
+
+                <button class="nav-item" data-view="projects" onclick="switchView('projects')">
+                    <i data-lucide="briefcase"></i>
+                    <span data-i18n="nav.projects">المشاريع والمراحل</span>
+                </button>
+
+                <button class="nav-item" data-view="tasks" onclick="switchView('tasks')">
+                    <i data-lucide="check-square"></i>
+                    <span data-i18n="nav.tasks">متابعة التاسكات (يومي/شهري)</span>
+                    <span class="badge badge-primary" id="today-tasks-count">0</span>
+                </button>
+
+                <button class="nav-item" data-view="financials" onclick="switchView('financials')">
+                    <i data-lucide="dollar-sign"></i>
+                    <span data-i18n="nav.financials">المالية والفواتير</span>
+                </button>
+
+                <button class="nav-item" data-view="calendar" onclick="switchView('calendar')">
+                    <i data-lucide="calendar"></i>
+                    <span data-i18n="nav.calendar">التقويم وجلسات التصوير</span>
+                </button>
+
+                <button class="nav-item" data-view="notes" onclick="switchView('notes')">
+                    <i data-lucide="message-square"></i>
+                    <span data-i18n="nav.notes">طلبات العملاء والملاحظات</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button class="nav-item" onclick="toggleLanguage()">
+                    <i data-lucide="globe"></i>
+                    <span id="lang-btn-label">English</span>
+                </button>
+                <button class="nav-item logout-btn" onclick="logout()">
+                    <i data-lucide="log-out"></i>
+                    <span data-i18n="nav.logout">تسجيل الخروج</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-content">
+            
+            <!-- Top Navigation Header -->
+            <header class="top-header glass-panel">
+                <div class="header-left">
+                    <button class="mobile-toggle-btn" onclick="toggleMobileSidebar()">
+                        <i data-lucide="menu"></i>
+                    </button>
+                    <div class="search-bar" onclick="openSearchModal()">
+                        <i data-lucide="search"></i>
+                        <input type="text" placeholder="بحث سريع في العملاء، المشاريع، المهام (Ctrl + K)..." readonly>
+                        <kbd>Ctrl K</kbd>
+                    </div>
+                </div>
+
+                <div class="header-right">
+                    <button class="btn btn-icon" onclick="openNotificationsModal()" title="التنبيهات">
+                        <i data-lucide="bell"></i>
+                        <span class="notification-dot" id="notif-dot"></span>
+                    </button>
+
+                    <button class="btn btn-primary btn-sm" onclick="openQuickAddModal()">
+                        <i data-lucide="plus"></i>
+                        <span>إضافة سريعة</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Dynamic Views Container -->
+            <div class="content-container">
+                
+                <!-- VIEW 1: DASHBOARD -->
+                <section id="view-dashboard" class="view-section active">
+                    <div class="page-header">
+                        <div>
+                            <h1 data-i18n="dashboard.title">لوحة تحليلات الأداء والملخص</h1>
+                            <p class="subtitle" data-i18n="dashboard.subtitle">متابعة شاملة للمؤشرات المالية، المشاريع النشطة، والعملاء</p>
+                        </div>
+                        <div class="date-badge">
+                            <i data-lucide="calendar"></i>
+                            <span id="current-date-display">اليوم</span>
+                        </div>
+                    </div>
+
+                    <!-- Statistics Cards Grid -->
+                    <div class="stats-grid">
+                        <div class="stat-card glass-card">
+                            <div class="stat-icon icon-blue"><i data-lucide="users"></i></div>
+                            <div class="stat-details">
+                                <span class="stat-title">إجمالي العملاء</span>
+                                <h3 class="stat-value" id="stat-total-clients">0</h3>
+                                <span class="stat-sub positive"><i data-lucide="trending-up"></i> عملاء نشطون</span>
+                            </div>
+                        </div>
+
+                        <div class="stat-card glass-card">
+                            <div class="stat-icon icon-purple"><i data-lucide="folder-kanban"></i></div>
+                            <div class="stat-details">
+                                <span class="stat-title">المشاريع النشطة</span>
+                                <h3 class="stat-value" id="stat-active-projects">0</h3>
+                                <span class="stat-sub" id="stat-in-progress-sub">0 قيد التنفيذ</span>
+                            </div>
+                        </div>
+
+                        <div class="stat-card glass-card">
+                            <div class="stat-icon icon-green"><i data-lucide="dollar-sign"></i></div>
+                            <div class="stat-details">
+                                <span class="stat-title">إجمالي الإيرادات</span>
+                                <h3 class="stat-value" id="stat-total-revenue">0 ج.م</h3>
+                                <span class="stat-sub positive" id="stat-paid-sub">المحصل: 0 ج.م</span>
+                            </div>
+                        </div>
+
+                        <div class="stat-card glass-card">
+                            <div class="stat-icon icon-amber"><i data-lucide="clock"></i></div>
+                            <div class="stat-details">
+                                <span class="stat-title">المبالغ المتبقية</span>
+                                <h3 class="stat-value" id="stat-remaining-balance">0 ج.م</h3>
+                                <span class="stat-sub warning" id="stat-pending-invoices">0 فواتير معلقة</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts Grid -->
+                    <div class="charts-grid">
+                        <div class="chart-card glass-card">
+                            <div class="chart-header">
+                                <h3>الإيرادات الشهرية والتحصيل</h3>
+                                <span class="badge">2026</span>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="revenueChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="chart-card glass-card">
+                            <div class="chart-header">
+                                <h3>توزيع حالات المشاريع</h3>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="projectStatusChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Dashboard Bottom Grid -->
+                    <div class="dashboard-bottom-grid">
+                        <!-- Today Tasks Widget -->
+                        <div class="glass-card widget-card">
+                            <div class="widget-header">
+                                <h3><i data-lucide="check-circle-2"></i> تاسكات اليوم</h3>
+                                <button class="btn btn-text btn-sm" onclick="switchView('tasks')">عرض الكل</button>
+                            </div>
+                            <div class="widget-body" id="dashboard-today-tasks">
+                                <!-- Injected via JS -->
+                            </div>
+                        </div>
+
+                        <!-- Upcoming Shoots & Deadlines Widget -->
+                        <div class="glass-card widget-card">
+                            <div class="widget-header">
+                                <h3><i data-lucide="camera"></i> جلسات التصوير والمواعيد المتبقية</h3>
+                                <button class="btn btn-text btn-sm" onclick="switchView('calendar')">التقويم</button>
+                            </div>
+                            <div class="widget-body" id="dashboard-upcoming-shoots">
+                                <!-- Injected via JS -->
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 2: CLIENTS -->
+                <section id="view-clients" class="view-section">
+                    <div class="page-header">
+                        <div>
+                            <h1>إدارة العملاء والشركات</h1>
+                            <p class="subtitle">سجل كامل ببيانات التواصل، العقود، والمشاريع الخاصة بكل عميل</p>
+                        </div>
+                        <div class="action-buttons">
+                            <button class="btn btn-secondary" onclick="exportData('clients')">
+                                <i data-lucide="download"></i>
+                                <span>تصدير Excel</span>
+                            </button>
+                            <button class="btn btn-primary" onclick="openClientModal()">
+                                <i data-lucide="user-plus"></i>
+                                <span>إضافة عميل جديد</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Clients Filter Toolbar -->
+                    <div class="toolbar glass-card">
+                        <div class="search-input">
+                            <i data-lucide="search"></i>
+                            <input type="text" id="client-search-input" placeholder="ابحث باسم العميل، الشركة، رقم الهاتف..." oninput="filterClients()">
+                        </div>
+                        <div class="filters-group">
+                            <select id="client-status-filter" onchange="filterClients()">
+                                <option value="all">جميع الحالات</option>
+                                <option value="Active">نشط (Active)</option>
+                                <option value="Suspended">معلق (Suspended)</option>
+                                <option value="Completed">مكتمل (Completed)</option>
+                                <option value="Archived">مؤرشف (Archived)</option>
+                            </select>
+                            <select id="client-contract-filter" onchange="filterClients()">
+                                <option value="all">جميع العقود</option>
+                                <option value="One Time">مشروع واحد (One Time)</option>
+                                <option value="Monthly Retainer">اشتراك شهري (Monthly)</option>
+                                <option value="Yearly">سنوي (Yearly)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Clients Grid -->
+                    <div class="clients-grid" id="clients-grid">
+                        <!-- Injected via JS -->
+                    </div>
+                </section>
+
+                <!-- VIEW 3: PROJECTS -->
+                <section id="view-projects" class="view-section">
+                    <div class="page-header">
+                        <div>
+                            <h1>المشاريع وتتبع المراحل</h1>
+                            <p class="subtitle">تتبع سريان العمل من مرحلة التخطيط والتصوير والمونتاج وحتى التسليم النهائي</p>
+                        </div>
+                        <div class="action-buttons">
+                            <button class="btn btn-secondary" onclick="exportData('projects')">
+                                <i data-lucide="download"></i>
+                                <span>تصدير Excel</span>
+                            </button>
+                            <div class="view-switcher">
+                                <button class="btn btn-icon active" id="btn-kanban-view" onclick="setProjectViewMode('kanban')" title="عرض كانبان">
+                                    <i data-lucide="kanban"></i>
+                                </button>
+                                <button class="btn btn-icon" id="btn-list-view" onclick="setProjectViewMode('list')" title="عرض قائمة">
+                                    <i data-lucide="list"></i>
+                                </button>
+                            </div>
+                            <button class="btn btn-primary" onclick="openProjectModal()">
+                                <i data-lucide="folder-plus"></i>
+                                <span>إضافة مشروع جديد</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Project Filters Toolbar -->
+                    <div class="toolbar glass-card">
+                        <div class="search-input">
+                            <i data-lucide="search"></i>
+                            <input type="text" id="project-search-input" placeholder="ابحث باسم المشروع، العميل، التخصص..." oninput="filterProjects()">
+                        </div>
+                        <div class="filters-group">
+                            <select id="project-category-filter" onchange="filterProjects()">
+                                <option value="all">جميع التخصصات</option>
+                                <option value="Photography">تصوير فوتوغرافي (Photography)</option>
+                                <option value="Videography">تصوير فيديو (Videography)</option>
+                                <option value="Editing">مونتاج وتعديل (Editing)</option>
+                                <option value="Social Media Management">إدارة منصات التواصل</option>
+                                <option value="Graphic Design">تصاميم وجرافيك</option>
+                                <option value="Brand Identity">هوية بصرية</option>
+                                <option value="Website">موقع إلكتروني</option>
+                            </select>
+                            <select id="project-priority-filter" onchange="filterProjects()">
+                                <option value="all">جميع الأولويات</option>
+                                <option value="Critical">حرجة جداً (Critical)</option>
+                                <option value="High">عالية (High)</option>
+                                <option value="Medium">متوسطة (Medium)</option>
+                                <option value="Low">منخفضة (Low)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Kanban Board Container -->
+                    <div id="projects-kanban-container" class="kanban-board">
+                        <!-- Kanban Columns injected via JS -->
+                    </div>
+
+                    <!-- Table List Container -->
+                    <div id="projects-list-container" class="table-container glass-card hidden">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>اسم المشروع</th>
+                                    <th>العميل</th>
+                                    <th>التخصص</th>
+                                    <th>الأولوية</th>
+                                    <th>الحالة</th>
+                                    <th>يوم التصوير</th>
+                                    <th>موعد التسليم</th>
+                                    <th>التقدم</th>
+                                    <th>إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="projects-table-body">
+                                <!-- Injected via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- VIEW 4: TASKS (DAILY & MONTHLY TRACKER) -->
+                <section id="view-tasks" class="view-section">
+                    <div class="page-header">
+                        <div>
+                            <h1>متابعة المهام والتاسكات (يومي / شهري)</h1>
+                            <p class="subtitle">إضافة وتتبع المهام اليومية والجدول الشهرية لفريق العمل مع متابعة نسبة الإنجاز</p>
+                        </div>
+                        <button class="btn btn-primary" onclick="openTaskModal()">
+                            <i data-lucide="plus-circle"></i>
+                            <span>إضافة مهمة جديدة</span>
+                        </button>
+                    </div>
+
+                    <!-- Task Tabs (Daily Focus / Monthly Overview / All Tasks) -->
+                    <div class="tasks-tab-header">
+                        <button class="task-tab-btn active" id="tab-btn-daily" onclick="switchTaskTab('daily')">
+                            <i data-lucide="sun"></i>
+                            <span>التركيز اليومي (Today)</span>
+                        </button>
+                        <button class="task-tab-btn" id="tab-btn-monthly" onclick="switchTaskTab('monthly')">
+                            <i data-lucide="calendar"></i>
+                            <span>الجدول والربط الشهري</span>
+                        </button>
+                        <button class="task-tab-btn" id="tab-btn-all" onclick="switchTaskTab('all')">
+                            <i data-lucide="list-checks"></i>
+                            <span>جميع المهام</span>
+                        </button>
+                    </div>
+
+                    <!-- Tab Content 1: Daily Focus View -->
+                    <div id="task-tab-daily" class="task-tab-content active">
+                        <div class="daily-progress-banner glass-card">
+                            <div class="progress-info">
+                                <h3><i data-lucide="target"></i> إنجاز مهام اليوم</h3>
+                                <p id="daily-progress-text">تم إنجاز 0 من 0 مهمة اليوم</p>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar-fill" id="daily-progress-fill" style="width: 0%;"></div>
+                            </div>
+                            <div class="progress-percentage" id="daily-progress-pct">0%</div>
+                        </div>
+
+                        <div class="daily-tasks-wrapper">
+                            <div class="daily-column glass-card">
+                                <div class="column-header text-amber">
+                                    <i data-lucide="clock"></i>
+                                    <h4>قيد التنفيذ اليوم</h4>
+                                </div>
+                                <div class="task-list" id="daily-todo-list">
+                                    <!-- Injected via JS -->
+                                </div>
+                            </div>
+
+                            <div class="daily-column glass-card">
+                                <div class="column-header text-green">
+                                    <i data-lucide="check-circle-2"></i>
+                                    <h4>المهام المكتملة اليوم</h4>
+                                </div>
+                                <div class="task-list" id="daily-done-list">
+                                    <!-- Injected via JS -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab Content 2: Monthly Agenda View -->
+                    <div id="task-tab-monthly" class="task-tab-content hidden">
+                        <div class="monthly-filter-bar glass-card">
+                            <div class="month-selector">
+                                <button class="btn btn-icon btn-sm" onclick="changeTaskMonth(-1)"><i data-lucide="chevron-right"></i></button>
+                                <h3 id="current-task-month-title">يوليو 2026</h3>
+                                <button class="btn btn-icon btn-sm" onclick="changeTaskMonth(1)"><i data-lucide="chevron-left"></i></button>
+                            </div>
+                            <div class="tasks-stats-pills">
+                                <span class="pill pill-blue" id="month-total-tasks-pill">إجمالي: 0</span>
+                                <span class="pill pill-green" id="month-done-tasks-pill">مكتمل: 0</span>
+                                <span class="pill pill-amber" id="month-pending-tasks-pill">متبقي: 0</span>
+                            </div>
+                        </div>
+
+                        <div class="monthly-agenda-grid" id="monthly-agenda-grid">
+                            <!-- Injected via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Tab Content 3: All Tasks Table -->
+                    <div id="task-tab-all" class="task-tab-content hidden">
+                        <div class="toolbar glass-card">
+                            <div class="search-input">
+                                <i data-lucide="search"></i>
+                                <input type="text" id="task-search-input" placeholder="بحث في التاسكات..." oninput="filterAllTasks()">
+                            </div>
+                            <div class="filters-group">
+                                <select id="task-status-filter" onchange="filterAllTasks()">
+                                    <option value="all">جميع الحالات</option>
+                                    <option value="To Do">قيد الانتظار (To Do)</option>
+                                    <option value="In Progress">جاري العمل (In Progress)</option>
+                                    <option value="Done">مكتملة (Done)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="table-container glass-card">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>المهمة</th>
+                                        <th>المشروع / العميل</th>
+                                        <th>المسؤول</th>
+                                        <th>الأولوية</th>
+                                        <th>تاريخ الاستحقاق</th>
+                                        <th>الحالة</th>
+                                        <th>إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="all-tasks-table-body">
+                                    <!-- Injected via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 5: FINANCIALS & INVOICES & EXPENSES -->
+                <section id="view-financials" class="view-section">
+                    <div class="page-header">
+                        <div>
+                            <h1>المالية والفواتير والمصاريف</h1>
+                            <p class="subtitle">متابعة الدفعات، فواتير العملاء، وسجل مصاريف وتحديثات المعدات والإنتاج</p>
+                        </div>
+                        <div class="action-buttons">
+                            <button class="btn btn-secondary" onclick="openExpenseModal()">
+                                <i data-lucide="minus-circle" style="color: var(--danger);"></i>
+                                <span>تسجيل مصروف / معدات</span>
+                            </button>
+                            <button class="btn btn-primary" onclick="openInvoiceModal()">
+                                <i data-lucide="file-text"></i>
+                                <span>إنشاء فاتورة جديدة</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Financial Summary Cards -->
+                    <div class="stats-grid">
+                        <div class="stat-card glass-card">
+                            <div class="stat-icon icon-blue"><i data-lucide="wallet"></i></div>
+                            <div class="stat-details">
+                                <span class="stat-title">قيمة العقود الإجمالية</span>
+                                <h3 class="stat-value" id="fin-total-contracts">0 ج.م</h3>
+                            </div>
+                        </div>
+
+                        <div class="stat-card glass-card">
+                            <div class="stat-icon icon-green"><i data-lucide="check-circle"></i></div>
+                            <div class="stat-details">
+                                <span class="stat-title">المبالغ المحصلة</span>
+                                <h3 class="stat-value text-green" id="fin-paid-amount">0 ج.م</h3>
+                            </div>
+                        </div>
+
+                        <div class="stat-card glass-card">
+                            <div class="stat-icon icon-amber"><i data-lucide="alert-circle"></i></div>
+                            <div class="stat-details">
+                                <span class="stat-title">المبالغ المتبقية والآجلة</span>
+                                <h3 class="stat-value text-amber" id="fin-remaining-amount">0 ج.م</h3>
+                            </div>
+                        </div>
+
+                        <div class="stat-card glass-card">
+                            <div class="stat-icon icon-red" style="background: var(--danger-light); color: var(--danger);"><i data-lucide="shopping-bag"></i></div>
+                            <div class="stat-details">
+                                <span class="stat-title">إجمالي المصاريف والمعدات</span>
+                                <h3 class="stat-value text-danger" id="fin-total-expenses">0 ج.م</h3>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Financial Tables Tabs / Grid -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem;">
+                        
+                        <!-- Invoices List Table -->
+                        <div class="table-container glass-card">
+                            <div class="widget-header" style="margin-bottom: 1rem;">
+                                <h3><i data-lucide="file-text"></i> سجل الفواتير الصادرة</h3>
+                                <button class="btn btn-text btn-sm" onclick="openInvoiceModal()">+ فاتورة</button>
+                            </div>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>رقم الفاتورة</th>
+                                        <th>العميل</th>
+                                        <th>المبلغ</th>
+                                        <th>الحالة</th>
+                                        <th>إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="invoices-table-body">
+                                    <!-- Injected via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Expenses & Equipment List Table -->
+                        <div class="table-container glass-card">
+                            <div class="widget-header" style="margin-bottom: 1rem;">
+                                <h3><i data-lucide="receipt"></i> مصاريف التصوير وتحديث المعدات</h3>
+                                <button class="btn btn-text btn-sm" style="color: var(--danger);" onclick="openExpenseModal()">+ مصروف</button>
+                            </div>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>بند المصروف</th>
+                                        <th>التصنيف</th>
+                                        <th>المبلغ</th>
+                                        <th>التاريخ</th>
+                                        <th>إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="expenses-table-body">
+                                    <!-- Injected via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>
+                </section>
+
+                <!-- VIEW 6: CALENDAR -->
+                <section id="view-calendar" class="view-section">
+                    <div class="page-header">
+                        <div>
+                            <h1>تقويم جلسات التصوير والمواعيد</h1>
+                            <p class="subtitle">جدولة أيام Shooting Days ومواعيد تسليم المشاريع واجتماعات العملاء</p>
+                        </div>
+                    </div>
+
+                    <div class="calendar-wrapper glass-card">
+                        <div class="calendar-header">
+                            <div class="month-selector">
+                                <button class="btn btn-icon" onclick="changeCalendarMonth(-1)"><i data-lucide="chevron-right"></i></button>
+                                <h2 id="calendar-month-title">يوليو 2026</h2>
+                                <button class="btn btn-icon" onclick="changeCalendarMonth(1)"><i data-lucide="chevron-left"></i></button>
+                            </div>
+                            <div class="calendar-legend">
+                                <span class="legend-item"><span class="dot dot-blue"></span> جلسة تصوير (Shoot)</span>
+                                <span class="legend-item"><span class="dot dot-amber"></span> تسليم مشروع</span>
+                                <span class="legend-item"><span class="dot dot-green"></span> استحقاق فاتورة</span>
+                            </div>
+                        </div>
+
+                        <div class="calendar-grid-header">
+                            <div>الأحد</div><div>الإثنين</div><div>الثلاثاء</div><div>الأربعاء</div><div>الخميس</div><div>الجمعة</div><div>السبت</div>
+                        </div>
+
+                        <div class="calendar-grid-body" id="calendar-days-grid">
+                            <!-- Injected via JS -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 7: NOTES & CLIENT REQUESTS -->
+                <section id="view-notes" class="view-section">
+                    <div class="page-header">
+                        <div>
+                            <h1>طلبات العملاء والملاحظات والاتفاقيات</h1>
+                            <p class="subtitle">توثيق طلبات التعديلات، ملخصات الواتساب، والسياسة المتبعة في العقود</p>
+                        </div>
+                        <button class="btn btn-primary" onclick="openNoteModal()">
+                            <i data-lucide="file-plus"></i>
+                            <span>إضافة ملاحظة / طلب</span>
+                        </button>
+                    </div>
+
+                    <div class="notes-grid" id="notes-grid">
+                        <!-- Injected via JS -->
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- MODALS CONTAINER -->
+
+    <!-- Search Command Palette Modal -->
+    <div id="modal-search" class="modal-overlay hidden">
+        <div class="modal-content glass-panel medium-modal">
+            <div class="search-modal-header">
+                <i data-lucide="search"></i>
+                <input type="text" id="global-search-input" placeholder="ابحث في العملاء، المشاريع، المهام، الفواتير..." oninput="handleGlobalSearch(this.value)">
+                <button class="close-btn" onclick="closeModal('modal-search')"><i data-lucide="x"></i></button>
+            </div>
+            <div class="search-results-list" id="search-results-list">
+                <!-- Search results injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 1: Quick Add Modal -->
+    <div id="modal-quick-add" class="modal-overlay hidden">
+        <div class="modal-content glass-panel small-modal">
+            <div class="modal-header">
+                <h3>إضافة سريعة</h3>
+                <button class="close-btn" onclick="closeModal('modal-quick-add')"><i data-lucide="x"></i></button>
+            </div>
+            <div class="quick-add-options">
+                <button class="option-card" onclick="closeModal('modal-quick-add'); openClientModal();">
+                    <i data-lucide="user-plus" class="icon-blue"></i>
+                    <span>إضافة عميل جديد</span>
+                </button>
+                <button class="option-card" onclick="closeModal('modal-quick-add'); openProjectModal();">
+                    <i data-lucide="folder-plus" class="icon-purple"></i>
+                    <span>إضافة مشروع جديد</span>
+                </button>
+                <button class="option-card" onclick="closeModal('modal-quick-add'); openTaskModal();">
+                    <i data-lucide="check-circle" class="icon-green"></i>
+                    <span>إضافة مهمة جديدة</span>
+                </button>
+                <button class="option-card" onclick="closeModal('modal-quick-add'); openInvoiceModal();">
+                    <i data-lucide="file-text" class="icon-amber"></i>
+                    <span>إنشاء فاتورة جديدة</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Client Add/Edit Modal -->
+    <div id="modal-client" class="modal-overlay hidden">
+        <div class="modal-content glass-panel medium-modal">
+            <div class="modal-header">
+                <h3 id="client-modal-title">إضافة عميل جديد</h3>
+                <button class="close-btn" onclick="closeModal('modal-client')"><i data-lucide="x"></i></button>
+            </div>
+            <form id="client-form" onsubmit="saveClient(event)">
+                <input type="hidden" id="client-id">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>اسم العميل / الشخص *</label>
+                        <input type="text" id="client-name" required placeholder="مثال: د. محمد سامي">
+                    </div>
+                    <div class="form-group">
+                        <label>اسم الشركة / البراند *</label>
+                        <input type="text" id="client-company" required placeholder="مثال: عيادات جولد">
+                    </div>
+                    <div class="form-group">
+                        <label>رقم الهاتف / واتساب *</label>
+                        <input type="text" id="client-phone" required placeholder="01012345678">
+                    </div>
+                    <div class="form-group">
+                        <label>البريد الإلكتروني</label>
+                        <input type="email" id="client-email" placeholder="client@company.com">
+                    </div>
+                    <div class="form-group">
+                        <label>مجال العمل (Industry)</label>
+                        <input type="text" id="client-industry" placeholder="طب ومستشفيات، مطاعم، عقارات...">
+                    </div>
+                    <div class="form-group">
+                        <label>نوع التعاقد</label>
+                        <select id="client-contract-type">
+                            <option value="One Time">مشروع واحد (One Time)</option>
+                            <option value="Monthly Retainer">اشتراك شهري (Monthly Retainer)</option>
+                            <option value="Quarterly">ربع سنوي</option>
+                            <option value="Yearly">سنوي (Yearly)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>حالة الحساب</label>
+                        <select id="client-status">
+                            <option value="Active">نشط (Active)</option>
+                            <option value="Suspended">معلق (Suspended)</option>
+                            <option value="Completed">مكتمل (Completed)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>روابط التواصل الاجتماعي</label>
+                        <input type="text" id="client-socials" placeholder="انستجرام، فيسبوك...">
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <label>ملاحظات وشروط خاصة بالعميل</label>
+                    <textarea id="client-notes" rows="3" placeholder="أدخل أي تفاصيل أو ملاحظات هامة..."></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-client')">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">حفظ العميل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 3: Project Add/Edit Modal -->
+    <div id="modal-project" class="modal-overlay hidden">
+        <div class="modal-content glass-panel medium-modal">
+            <div class="modal-header">
+                <h3 id="project-modal-title">إضافة مشروع جديد</h3>
+                <button class="close-btn" onclick="closeModal('modal-project')"><i data-lucide="x"></i></button>
+            </div>
+            <form id="project-form" onsubmit="saveProject(event)">
+                <input type="hidden" id="project-id">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>اسم المشروع *</label>
+                        <input type="text" id="project-name" required placeholder="حملة إعلانات الصيف 2026">
+                    </div>
+                    <div class="form-group">
+                        <label>العميل المرتبط *</label>
+                        <select id="project-client-id" required>
+                            <!-- Injected via JS -->
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>التخصص / نوع المشروع</label>
+                        <select id="project-category">
+                            <option value="Photography">تصوير فوتوغرافي (Photography)</option>
+                            <option value="Videography">تصوير فيديو (Videography)</option>
+                            <option value="Editing">مونتاج وتعديل (Editing)</option>
+                            <option value="Social Media Management">إدارة منصات التواصل</option>
+                            <option value="Graphic Design">تصاميم وجرافيك</option>
+                            <option value="Brand Identity">هوية بصرية</option>
+                            <option value="Website">موقع إلكتروني</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>الأولوية</label>
+                        <select id="project-priority">
+                            <option value="High">عالية (High)</option>
+                            <option value="Critical">حرجة جداً (Critical)</option>
+                            <option value="Medium" selected>متوسطة (Medium)</option>
+                            <option value="Low">منخفضة (Low)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>حالة المشروع</label>
+                        <select id="project-status">
+                            <option value="Not Started">لم يبدأ بعد</option>
+                            <option value="Planning">التخطيط</option>
+                            <option value="Filming">جلسة التصوير</option>
+                            <option value="Editing">المونتاج والتعديل</option>
+                            <option value="Review">مراجعة العميل</option>
+                            <option value="Approved">تمت الموافقة</option>
+                            <option value="Delivered">تم التسليم النهائي</option>
+                            <option value="Completed">مكتمل</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>قيمة العقد المالي (ج.م) *</label>
+                        <input type="number" id="project-value" required placeholder="15000">
+                    </div>
+                    <div class="form-group">
+                        <label>تاريخ يوم التصوير (Shooting Date)</label>
+                        <input type="date" id="project-shoot-date">
+                    </div>
+                    <div class="form-group">
+                        <label>الموعد النهائي للتسليم (Deadline)</label>
+                        <input type="date" id="project-deadline">
+                    </div>
+                    <div class="form-group full-width">
+                        <label>رابط التخزين السحابي (Google Drive / Dropbox / OneDrive)</label>
+                        <input type="url" id="project-cloud-url" placeholder="https://drive.google.com/drive/folders/...">
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <label>وصف وتفاصيل المشروع</label>
+                    <textarea id="project-desc" rows="3" placeholder="اكتب متطلبات المشروع، الفيديوهات المطلوبة، إلخ..."></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-project')">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">حفظ المشروع</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 4: Task Add/Edit Modal -->
+    <div id="modal-task" class="modal-overlay hidden">
+        <div class="modal-content glass-panel small-modal">
+            <div class="modal-header">
+                <h3 id="task-modal-title">إضافة مهمة جديدة</h3>
+                <button class="close-btn" onclick="closeModal('modal-task')"><i data-lucide="x"></i></button>
+            </div>
+            <form id="task-form" onsubmit="saveTask(event)">
+                <input type="hidden" id="task-id">
+                <div class="form-group">
+                    <label>عنوان المهمة *</label>
+                    <input type="text" id="task-title" required placeholder="مثال: مونتاج الفيديو الترويجي الأول">
+                </div>
+                <div class="form-group">
+                    <label>المشروع المرتبط</label>
+                    <select id="task-project-id">
+                        <!-- Injected via JS -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>المسؤول عن المهمة</label>
+                    <input type="text" id="task-assignee" placeholder="اسم الموظف / المحرر / المصور">
+                </div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>تاريخ الاستحقاق *</label>
+                        <input type="date" id="task-due-date" required>
+                    </div>
+                    <div class="form-group">
+                        <label>الأولوية</label>
+                        <select id="task-priority">
+                            <option value="High">عالية</option>
+                            <option value="Medium" selected>متوسطة</option>
+                            <option value="Low">منخفضة</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>حالة المهمة</label>
+                    <select id="task-status">
+                        <option value="To Do">قيد الانتظار (To Do)</option>
+                        <option value="In Progress">جاري العمل (In Progress)</option>
+                        <option value="Done">مكتملة (Done)</option>
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-task')">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">حفظ المهمة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 5: Invoice Add/Edit & Print View Modal -->
+    <div id="modal-invoice" class="modal-overlay hidden">
+        <div class="modal-content glass-panel medium-modal">
+            <div class="modal-header">
+                <h3>إنشاء فاتورة رسمية</h3>
+                <button class="close-btn" onclick="closeModal('modal-invoice')"><i data-lucide="x"></i></button>
+            </div>
+            <form id="invoice-form" onsubmit="generateAndPrintInvoice(event)">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>اختر العميل *</label>
+                        <select id="inv-client-id" required>
+                            <!-- Injected via JS -->
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>رقم الفاتورة *</label>
+                        <input type="text" id="inv-number" required value="INV-2026-001">
+                    </div>
+                    <div class="form-group">
+                        <label>تاريخ الإصدار</label>
+                        <input type="date" id="inv-date" required>
+                    </div>
+                    <div class="form-group">
+                        <label>تاريخ الاستحقاق</label>
+                        <input type="date" id="inv-due-date" required>
+                    </div>
+                    <div class="form-group">
+                        <label>طريقة الدفع</label>
+                        <select id="inv-method">
+                            <option value="Instapay">إنستا باي (Instapay)</option>
+                            <option value="Vodafone Cash">فودافون كاش (Vodafone Cash)</option>
+                            <option value="Bank Transfer">تحويل بنكي (Bank Transfer)</option>
+                            <option value="Cash">نقداً (Cash)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>حالة الفاتورة</label>
+                        <select id="inv-status">
+                            <option value="Paid">مدفوعة بالكامل (Paid)</option>
+                            <option value="Partial">مدفوع جزء (Partial)</option>
+                            <option value="Overdue">مستحقة (Overdue)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group full-width">
+                    <label>تفاصيل الخدمات / البنود في الفاتورة</label>
+                    <div class="invoice-items-table">
+                        <div class="inv-item-row">
+                            <input type="text" id="inv-item-desc" placeholder="وصف الخدمة (مثال: تصوير جلسة منتج + مونتاج 5 فديوهات Reels)" required>
+                            <input type="number" id="inv-item-amount" placeholder="المبلغ (ج.م)" required style="width: 130px;">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-invoice')">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i data-lucide="printer"></i>
+                        <span>عرض وتحميل الفاتورة PDF</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Printable Invoice Modal View -->
+    <div id="modal-print-invoice" class="modal-overlay hidden">
+        <div class="modal-content glass-panel large-modal">
+            <div class="modal-header">
+                <h3>معاينة الفاتورة للطباعة</h3>
+                <div class="action-buttons">
+                    <button class="btn btn-primary btn-sm" onclick="downloadInvoicePDF()">
+                        <i data-lucide="download"></i> تحميل PDF
+                    </button>
+                    <button class="close-btn" onclick="closeModal('modal-print-invoice')"><i data-lucide="x"></i></button>
+                </div>
+            </div>
+            <div class="invoice-paper" id="invoice-paper">
+                <!-- Injected via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- User Switcher & Profile Modal -->
+    <div id="modal-user-switch" class="modal-overlay hidden">
+        <div class="modal-content glass-panel small-modal">
+            <div class="modal-header">
+                <h3>تبديل الحساب الحالي</h3>
+                <button class="close-btn" onclick="closeModal('modal-user-switch')"><i data-lucide="x"></i></button>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
+                كل حساب يملك قاعدة بيانات مستقلة تماماً ومحفوظة بأمان.
+            </p>
+            <div class="user-switch-list" id="user-switch-list">
+                <!-- Injected via JS -->
+            </div>
+            <div class="modal-footer" style="margin-top: 1rem;">
+                <button class="btn btn-primary btn-block" onclick="closeModal('modal-user-switch'); showAuthScreen();">
+                    <i data-lucide="plus"></i> تسجيل بحساب جديد
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Note Add Modal -->
+    <div id="modal-note" class="modal-overlay hidden">
+        <div class="modal-content glass-panel small-modal">
+            <div class="modal-header">
+                <h3>إضافة ملاحظة / طلب عميل</h3>
+                <button class="close-btn" onclick="closeModal('modal-note')"><i data-lucide="x"></i></button>
+            </div>
+            <form id="note-form" onsubmit="saveNote(event)">
+                <div class="form-group">
+                    <label>عنوان الملاحظة / الطلب *</label>
+                    <input type="text" id="note-title" required placeholder="مثال: تعديل ألوان الفيديو الثاني">
+                </div>
+                <div class="form-group">
+                    <label>نوع الملاحظة</label>
+                    <select id="note-type">
+                        <option value="Client Revision">طلب تعديل من العميل</option>
+                        <option value="WhatsApp Summary">ملخص محادثة واتساب</option>
+                        <option value="Meeting Notes">محضر اجتماع</option>
+                        <option value="Internal Note">ملاحظة داخلية</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>المحتوى والالتزامات</label>
+                    <textarea id="note-content" rows="4" required placeholder="أدخل تفاصيل التعديلات أو الاتفاق..."></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-note')">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">حفظ الملاحظة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Expense Add/Edit Modal -->
+    <div id="modal-expense" class="modal-overlay hidden">
+        <div class="modal-content glass-panel small-modal">
+            <div class="modal-header">
+                <h3>تسجيل مصروف أو شراء معدات</h3>
+                <button class="close-btn" onclick="closeModal('modal-expense')"><i data-lucide="x"></i></button>
+            </div>
+            <form id="expense-form" onsubmit="saveExpense(event)">
+                <div class="form-group">
+                    <label>بيان / اسم المصروف *</label>
+                    <input type="text" id="exp-title" required placeholder="مثال: شراء عدسة 85mm f/1.4 أو إيجار معدات إضاءة">
+                </div>
+                <div class="form-group">
+                    <label>تصنيف المصروف *</label>
+                    <select id="exp-category">
+                        <option value="Equipment Purchase">تحديث وشراء معدات (كورت، كاميرا، عدسات)</option>
+                        <option value="Shoot Production">مصاريف يوم التصوير واللوكيشن</option>
+                        <option value="Subscriptions">اشتراكات برامج والذكاء الاصطناعي</option>
+                        <option value="Transportation">انتقالات ولوجستيات</option>
+                        <option value="Freelancer Fees">أجور مصورين ومحررين خارجيين</option>
+                        <option value="Other">مصاريف أخرى</option>
+                    </select>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>المبلغ المدفوع (ج.م) *</label>
+                        <input type="number" id="exp-amount" required placeholder="3500">
+                    </div>
+                    <div class="form-group">
+                        <label>تاريخ الصرف *</label>
+                        <input type="date" id="exp-date" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>المشروع المرتبط (اختياري)</label>
+                    <select id="exp-project-id">
+                        <!-- Injected via JS -->
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-expense')">إلغاء</button>
+                    <button type="submit" class="btn btn-primary" style="background: var(--danger);">حفظ المصروف</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Application Core Script -->
+    <script src="app.js"></script>
+</body>
+</html>
