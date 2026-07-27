@@ -918,6 +918,10 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('modal-project')">إلغاء</button>
+                    <button type="button" class="btn btn-secondary" id="btn-delete-project-modal" style="color: var(--danger); display: none;" onclick="deleteProjectFromModal()">
+                        <i data-lucide="trash-2"></i>
+                        <span>حذف المشروع</span>
+                    </button>
                     <button type="submit" class="btn btn-primary">حفظ المشروع</button>
                 </div>
             </form>

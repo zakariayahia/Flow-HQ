@@ -447,9 +447,9 @@ async function fetchCloudDataForUser(userId) {
                 supabaseClient.from('expenses').select('*').eq('user_id', userId)
             ]);
 
-            if (!cRes.error && cRes.data && cRes.data.length > 0) {
+            if (!cRes.error || !pRes.error) {
                 const cloudData = {
-                    clients: cRes.data.map(c => ({
+                    clients: (cRes.data || []).map(c => ({
                         id: c.id,
                         name: c.name,
                         company: c.company,
@@ -1160,6 +1160,9 @@ function openProjectModal(id = null) {
     document.getElementById('project-id').value = '';
     document.getElementById('project-modal-title').innerText = id ? 'تعديل بيانات المشروع' : 'إضافة مشروع جديد';
 
+    const deleteBtn = document.getElementById('btn-delete-project-modal');
+    if (deleteBtn) deleteBtn.style.display = id ? 'inline-flex' : 'none';
+
     // Populate Client Select Options
     const clientSelect = document.getElementById('project-client-id');
     clientSelect.innerHTML = data.clients.map(c => `<option value="${c.id}">${c.company} (${c.name})</option>`).join('');
@@ -1197,6 +1200,14 @@ function openProjectModal(id = null) {
     }
 
     document.getElementById('modal-project').classList.remove('hidden');
+}
+
+function deleteProjectFromModal() {
+    const id = document.getElementById('project-id').value;
+    if (id) {
+        closeModal('modal-project');
+        deleteProject(id);
+    }
 }
 
 function editProject(id) { openProjectModal(id); }
