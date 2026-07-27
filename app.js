@@ -2,6 +2,17 @@
    NexusCRM - Interactive Application Core Logic & Multi-User Isolated Storage
    ========================================================================== */
 
+// Helper UUID generator for PostgreSQL UUID columns
+function generateUUID() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+        return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+        var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+    });
+}
+
 // Global State
 let currentUser = null;
 let currentLanguage = 'ar'; // 'ar' or 'en'
@@ -1004,26 +1015,54 @@ function openClientModal(id = null) {
 
 function editClient(id) { openClientModal(id); }
 
-function saveClient(event) {
+async function saveClient(event) {
     event.preventDefault();
     const data = getUserData(currentUser.id);
-    const id = document.getElementById('client-id').value;
+    let id = document.getElementById('client-id').value;
+    const isNew = !id;
+    if (isNew) id = generateUUID();
 
-    const newClient = {
-        id: id || 'client_' + Date.now(),
-        name: document.getElementById('client-name').value,
-        company: document.getElementById('client-company').value,
-        phone: document.getElementById('client-phone').value,
-        email: document.getElementById('client-email').value,
+    const clientPayload = {
+        name: document.getElementById('client-name').value.trim(),
+        company: document.getElementById('client-company').value.trim(),
+        phone: document.getElementById('client-phone').value.trim(),
+        email: document.getElementById('client-email').value.trim(),
         industry: document.getElementById('client-industry').value,
-        contractType: document.getElementById('client-contract-type').value,
+        contract_type: document.getElementById('client-contract-type').value,
         status: document.getElementById('client-status').value,
         socials: document.getElementById('client-socials').value,
-        notes: document.getElementById('client-notes').value,
+        notes: document.getElementById('client-notes').value
+    };
+
+    if (supabaseClient && currentUser) {
+        try {
+            if (isNew) {
+                const { error } = await supabaseClient.from('clients').insert([{ id: id, user_id: currentUser.id, ...clientPayload }]);
+                if (error) console.error('Supabase client insert error:', error);
+            } else {
+                const { error } = await supabaseClient.from('clients').update(clientPayload).eq('id', id).eq('user_id', currentUser.id);
+                if (error) console.error('Supabase client update error:', error);
+            }
+        } catch (e) {
+            console.error('Supabase client save exception:', e);
+        }
+    }
+
+    const newClient = {
+        id: id,
+        name: clientPayload.name,
+        company: clientPayload.company,
+        phone: clientPayload.phone,
+        email: clientPayload.email,
+        industry: clientPayload.industry,
+        contractType: clientPayload.contract_type,
+        status: clientPayload.status,
+        socials: clientPayload.socials,
+        notes: clientPayload.notes,
         createdAt: new Date().toISOString().split('T')[0]
     };
 
-    if (id) {
+    if (!isNew) {
         const idx = data.clients.findIndex(c => c.id === id);
         if (idx !== -1) data.clients[idx] = newClient;
     } else {
@@ -1032,7 +1071,7 @@ function saveClient(event) {
 
     saveUserData(data);
     closeModal('modal-client');
-    renderCurrentView();
+    await loadUserDataAndRender();
 }
 
 function deleteClient(id) {
@@ -1212,29 +1251,58 @@ function deleteProjectFromModal() {
 
 function editProject(id) { openProjectModal(id); }
 
-function saveProject(event) {
+async function saveProject(event) {
     event.preventDefault();
     const data = getUserData(currentUser.id);
-    const id = document.getElementById('project-id').value;
+    let id = document.getElementById('project-id').value;
+    const isNew = !id;
+    if (isNew) id = generateUUID();
 
     const selectedCategories = Array.from(document.querySelectorAll('input[name="proj-categories"]:checked')).map(cb => cb.value);
     const categoryStr = selectedCategories.length > 0 ? selectedCategories.join(', ') : 'Photography';
 
-    const newProject = {
-        id: id || 'proj_' + Date.now(),
-        name: document.getElementById('project-name').value,
-        clientId: document.getElementById('project-client-id').value,
+    const projectPayload = {
+        name: document.getElementById('project-name').value.trim(),
+        client_id: document.getElementById('project-client-id').value || null,
         category: categoryStr,
         priority: document.getElementById('project-priority').value,
         status: document.getElementById('project-status').value,
-        value: Number(document.getElementById('project-value').value),
-        shootDate: document.getElementById('project-shoot-date').value,
-        deadline: document.getElementById('project-deadline').value,
-        cloudUrl: document.getElementById('project-cloud-url').value,
-        desc: document.getElementById('project-desc').value
+        value: Number(document.getElementById('project-value').value || 0),
+        shoot_date: document.getElementById('project-shoot-date').value || null,
+        deadline: document.getElementById('project-deadline').value || null,
+        cloud_url: document.getElementById('project-cloud-url').value || '',
+        desc_text: document.getElementById('project-desc').value || ''
     };
 
-    if (id) {
+    if (supabaseClient && currentUser) {
+        try {
+            if (isNew) {
+                const { error } = await supabaseClient.from('projects').insert([{ id: id, user_id: currentUser.id, ...projectPayload }]);
+                if (error) console.error('Supabase project insert error:', error);
+            } else {
+                const { error } = await supabaseClient.from('projects').update(projectPayload).eq('id', id).eq('user_id', currentUser.id);
+                if (error) console.error('Supabase project update error:', error);
+            }
+        } catch (e) {
+            console.error('Supabase project save exception:', e);
+        }
+    }
+
+    const newProject = {
+        id: id,
+        name: projectPayload.name,
+        clientId: projectPayload.client_id,
+        category: projectPayload.category,
+        priority: projectPayload.priority,
+        status: projectPayload.status,
+        value: projectPayload.value,
+        shootDate: projectPayload.shoot_date,
+        deadline: projectPayload.deadline,
+        cloudUrl: projectPayload.cloud_url,
+        desc: projectPayload.desc_text
+    };
+
+    if (!isNew) {
         const idx = data.projects.findIndex(p => p.id === id);
         if (idx !== -1) data.projects[idx] = newProject;
     } else {
@@ -1243,7 +1311,7 @@ function saveProject(event) {
 
     saveUserData(data);
     closeModal('modal-project');
-    renderCurrentView();
+    await loadUserDataAndRender();
 }
 
 function deleteProject(id) {
@@ -1401,22 +1469,47 @@ function openTaskModal() {
     document.getElementById('modal-task').classList.remove('hidden');
 }
 
-function saveTask(event) {
+async function saveTask(event) {
     event.preventDefault();
     const data = getUserData(currentUser.id);
-    const id = document.getElementById('task-id').value;
+    let id = document.getElementById('task-id').value;
+    const isNew = !id;
+    if (isNew) id = generateUUID();
 
-    const newTask = {
-        id: id || 'task_' + Date.now(),
-        title: document.getElementById('task-title').value,
-        projectId: document.getElementById('task-project-id').value,
-        assignee: document.getElementById('task-assignee').value,
-        dueDate: document.getElementById('task-due-date').value,
+    const taskPayload = {
+        title: document.getElementById('task-title').value.trim(),
+        project_id: document.getElementById('task-project-id').value || null,
+        assignee: document.getElementById('task-assignee').value || '',
+        due_date: document.getElementById('task-due-date').value,
         priority: document.getElementById('task-priority').value,
         status: document.getElementById('task-status').value
     };
 
-    if (id) {
+    if (supabaseClient && currentUser) {
+        try {
+            if (isNew) {
+                const { error } = await supabaseClient.from('tasks').insert([{ id: id, user_id: currentUser.id, ...taskPayload }]);
+                if (error) console.error('Supabase task insert error:', error);
+            } else {
+                const { error } = await supabaseClient.from('tasks').update(taskPayload).eq('id', id).eq('user_id', currentUser.id);
+                if (error) console.error('Supabase task update error:', error);
+            }
+        } catch (e) {
+            console.error('Supabase task save exception:', e);
+        }
+    }
+
+    const newTask = {
+        id: id,
+        title: taskPayload.title,
+        projectId: taskPayload.project_id,
+        assignee: taskPayload.assignee,
+        dueDate: taskPayload.due_date,
+        priority: taskPayload.priority,
+        status: taskPayload.status
+    };
+
+    if (!isNew) {
         const idx = data.tasks.findIndex(t => t.id === id);
         if (idx !== -1) data.tasks[idx] = newTask;
     } else {
@@ -1425,7 +1518,7 @@ function saveTask(event) {
 
     saveUserData(data);
     closeModal('modal-task');
-    renderCurrentView();
+    await loadUserDataAndRender();
 }
 
 async function deleteTask(id) {
@@ -1582,25 +1675,43 @@ function openExpenseModal() {
     document.getElementById('modal-expense').classList.remove('hidden');
 }
 
-function saveExpense(event) {
+async function saveExpense(event) {
     event.preventDefault();
     const data = getUserData(currentUser.id);
     if (!data.expenses) data.expenses = [];
+    const id = generateUUID();
+
+    const expPayload = {
+        title: document.getElementById('exp-title').value.trim(),
+        category: document.getElementById('exp-category').value,
+        amount: Number(document.getElementById('exp-amount').value || 0),
+        date: document.getElementById('exp-date').value,
+        project_id: document.getElementById('exp-project-id').value || null
+    };
+
+    if (supabaseClient && currentUser) {
+        try {
+            const { error } = await supabaseClient.from('expenses').insert([{ id: id, user_id: currentUser.id, ...expPayload }]);
+            if (error) console.error('Supabase expense insert error:', error);
+        } catch (e) {
+            console.error('Supabase expense save exception:', e);
+        }
+    }
 
     const newExpense = {
-        id: 'exp_' + Date.now(),
-        title: document.getElementById('exp-title').value,
-        category: document.getElementById('exp-category').value,
-        amount: Number(document.getElementById('exp-amount').value),
-        date: document.getElementById('exp-date').value,
-        projectId: document.getElementById('exp-project-id').value
+        id: id,
+        title: expPayload.title,
+        category: expPayload.category,
+        amount: expPayload.amount,
+        date: expPayload.date,
+        projectId: expPayload.project_id
     };
 
     data.expenses.push(newExpense);
     saveUserData(data);
 
     closeModal('modal-expense');
-    renderCurrentView();
+    await loadUserDataAndRender();
 }
 
 async function deleteExpense(id) {
@@ -1615,7 +1726,7 @@ async function deleteExpense(id) {
             await supabaseClient.from('expenses').delete().eq('id', id).eq('user_id', currentUser.id);
         } catch (e) { console.warn('Supabase expense delete warning:', e); }
     }
-    renderCurrentView();
+    await loadUserDataAndRender();
 }
 
 async function deleteInvoice(id) {
@@ -1630,7 +1741,7 @@ async function deleteInvoice(id) {
             await supabaseClient.from('invoices').delete().eq('id', id).eq('user_id', currentUser.id);
         } catch (e) { console.warn('Supabase invoice delete warning:', e); }
     }
-    renderCurrentView();
+    await loadUserDataAndRender();
 }
 
 function openInvoiceModal() {
@@ -1647,9 +1758,10 @@ function openInvoiceModal() {
     document.getElementById('modal-invoice').classList.remove('hidden');
 }
 
-function generateAndPrintInvoice(event) {
+async function generateAndPrintInvoice(event) {
     event.preventDefault();
     const data = getUserData(currentUser.id);
+    const id = generateUUID();
 
     const clientId = document.getElementById('inv-client-id').value;
     const invNumber = document.getElementById('inv-number').value;
@@ -1658,10 +1770,30 @@ function generateAndPrintInvoice(event) {
     const invMethod = document.getElementById('inv-method').value;
     const invStatus = document.getElementById('inv-status').value;
     const desc = document.getElementById('inv-item-desc').value;
-    const amount = Number(document.getElementById('inv-item-amount').value);
+    const amount = Number(document.getElementById('inv-item-amount').value || 0);
+
+    const invPayload = {
+        number: invNumber,
+        client_id: clientId || null,
+        date: invDate,
+        due_date: invDueDate,
+        amount: amount,
+        method: invMethod,
+        status: invStatus,
+        items: [{ desc, amount }]
+    };
+
+    if (supabaseClient && currentUser) {
+        try {
+            const { error } = await supabaseClient.from('invoices').insert([{ id: id, user_id: currentUser.id, ...invPayload }]);
+            if (error) console.error('Supabase invoice insert error:', error);
+        } catch (e) {
+            console.error('Supabase invoice save exception:', e);
+        }
+    }
 
     const newInvoice = {
-        id: 'inv_' + Date.now(),
+        id: id,
         number: invNumber,
         clientId: clientId,
         date: invDate,
@@ -1669,7 +1801,7 @@ function generateAndPrintInvoice(event) {
         amount: amount,
         method: invMethod,
         status: invStatus,
-        items: [{ desc: desc, amount: amount }]
+        items: [{ desc, amount }]
     };
 
     data.invoices.push(newInvoice);
@@ -1677,6 +1809,7 @@ function generateAndPrintInvoice(event) {
 
     closeModal('modal-invoice');
     previewInvoice(newInvoice.id);
+    await loadUserDataAndRender();
 }
 
 function previewInvoice(invoiceId) {
