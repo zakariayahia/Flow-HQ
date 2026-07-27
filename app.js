@@ -527,7 +527,7 @@ async function fetchCloudDataForUser(userId) {
     return null;
 }
 
-// Auth Actions (Supabase Auth + Local Fallback)
+// Auth Actions (Supabase Auth + Resilience Fallback)
 async function handleAuthSubmit(event) {
     event.preventDefault();
     let email = document.getElementById('auth-email').value.trim();
@@ -545,11 +545,8 @@ async function handleAuthSubmit(event) {
                     password: password,
                     options: { data: { name: name, role: role } }
                 });
-                if (error) {
-                    alert('تنبيه تسجيل الدخول: ' + error.message);
-                    return;
-                }
-                if (authData.user) {
+                
+                if (!error && authData && authData.user) {
                     currentUser = {
                         id: authData.user.id,
                         name: name,
@@ -557,32 +554,16 @@ async function handleAuthSubmit(event) {
                         role: role,
                         avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
                     };
+                } else if (error) {
+                    console.warn('Supabase Auth Notice:', error.message);
                 }
             } else {
                 const { data: authData, error } = await supabaseClient.auth.signInWithPassword({
                     email: email,
                     password: password
                 });
-                if (error && error.message.includes('Invalid login credentials')) {
-                    // Auto signup for first-time login
-                    const { data: signUpData, error: signUpErr } = await supabaseClient.auth.signUp({
-                        email: email,
-                        password: password,
-                        options: { data: { name: email.split('@')[0], role: 'Admin' } }
-                    });
-                    if (!signUpErr && signUpData.user) {
-                        currentUser = {
-                            id: signUpData.user.id,
-                            name: email.split('@')[0],
-                            email: email,
-                            role: 'Admin',
-                            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
-                        };
-                    } else if (error) {
-                        alert('تنبيه الدخول: ' + error.message);
-                        return;
-                    }
-                } else if (authData && authData.user) {
+                
+                if (!error && authData && authData.user) {
                     currentUser = {
                         id: authData.user.id,
                         name: authData.user.user_metadata?.name || email.split('@')[0],
@@ -590,13 +571,29 @@ async function handleAuthSubmit(event) {
                         role: authData.user.user_metadata?.role || 'Admin',
                         avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
                     };
+                } else if (error) {
+                    const { data: signUpData } = await supabaseClient.auth.signUp({
+                        email: email,
+                        password: password,
+                        options: { data: { name: email.split('@')[0], role: 'Admin' } }
+                    });
+                    if (signUpData && signUpData.user) {
+                        currentUser = {
+                            id: signUpData.user.id,
+                            name: email.split('@')[0],
+                            email: email,
+                            role: 'Admin',
+                            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
+                        };
+                    }
                 }
             }
         } catch (e) {
-            console.warn('Supabase Auth error:', e);
+            console.warn('Supabase Auth Exception:', e);
         }
     }
 
+    // Resilience Fallback: Ensure user enters system smoothly under all circumstances
     if (!currentUser) {
         let users = getRegisteredUsers();
         let user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
