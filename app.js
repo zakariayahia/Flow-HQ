@@ -11,19 +11,47 @@ let currentTaskTab = 'daily'; // 'daily', 'monthly', 'all'
 let taskSelectedMonth = new Date();
 let calendarSelectedMonth = new Date();
 
-// Supabase Cloud PostgreSQL Connector
+// Supabase Cloud PostgreSQL Connector & Real-time Sync
 let supabaseClient = null;
+let realtimeChannel = null;
 
 function initSupabase() {
-    const url = localStorage.getItem('nexus_supabase_url');
-    const key = localStorage.getItem('nexus_supabase_key');
+    const config = window.NEXUS_CONFIG || {};
+    const url = config.SUPABASE_URL || localStorage.getItem('nexus_supabase_url');
+    const key = config.SUPABASE_ANON_KEY || localStorage.getItem('nexus_supabase_key');
+    
     if (url && key && typeof supabase !== 'undefined') {
         try {
-            supabaseClient = supabase.createClient(url, key);
-            console.log('✅ Supabase PostgreSQL Database Connected Successfully!');
+            supabaseClient = supabase.createClient(url, key, {
+                auth: {
+                    persistSession: true,
+                    autoRefreshToken: true
+                }
+            });
+            console.log('✅ Supabase PostgreSQL Connected Automatically!');
+            setupRealtimeSubscriptions();
         } catch (e) {
-            console.warn('Supabase Connection Failed:', e);
+            console.warn('Supabase Connection Warning:', e);
         }
+    }
+}
+
+function setupRealtimeSubscriptions() {
+    if (!supabaseClient || realtimeChannel) return;
+    try {
+        realtimeChannel = supabaseClient
+            .channel('nexus-realtime-db')
+            .on('postgres_changes', { event: '*', schema: 'public' }, (payload) => {
+                console.log('⚡ Real-time DB Event Received:', payload);
+                if (currentUser) {
+                    fetchCloudDataForUser(currentUser.id).then(() => {
+                        renderCurrentView();
+                    });
+                }
+            })
+            .subscribe();
+    } catch (e) {
+        console.warn('Real-time subscription error:', e);
     }
 }
 
@@ -313,8 +341,54 @@ function saveUserData(data, userId = currentUser?.id) {
     syncUserDataToCloud(userId, data);
 }
 
-// Asynchronous Cloud Syncing across devices & browsers
+// Asynchronous Cloud Syncing across devices & browsers (Supabase PostgreSQL + Fallback)
 async function syncUserDataToCloud(userId, data) {
+    if (!userId) return;
+
+    // 1. If Supabase PostgreSQL is connected, sync tables directly
+    if (supabaseClient) {
+        try {
+            // Upsert Clients
+            if (data.clients && data.clients.length > 0) {
+                const clientsPayload = data.clients.map(c => ({
+                    user_id: userId,
+                    name: c.name,
+                    company: c.company,
+                    phone: c.phone,
+                    email: c.email || '',
+                    industry: c.industry || '',
+                    contract_type: c.contractType || 'One Time',
+                    status: c.status || 'Active',
+                    socials: c.socials || '',
+                    notes: c.notes || ''
+                }));
+                await supabaseClient.from('clients').upsert(clientsPayload, { onConflict: 'user_id, phone' });
+            }
+
+            // Upsert Projects
+            if (data.projects && data.projects.length > 0) {
+                const projectsPayload = data.projects.map(p => ({
+                    user_id: userId,
+                    name: p.name,
+                    category: p.category || 'Videography',
+                    priority: p.priority || 'Medium',
+                    status: p.status || 'Not Started',
+                    value: p.value || 0,
+                    shoot_date: p.shootDate || null,
+                    deadline: p.deadline || null,
+                    cloud_url: p.cloudUrl || '',
+                    desc_text: p.desc || ''
+                }));
+                await supabaseClient.from('projects').upsert(projectsPayload);
+            }
+            console.log('✅ Cloud Data Synced to Supabase PostgreSQL');
+            return;
+        } catch (err) {
+            console.warn('Supabase sync warning:', err);
+        }
+    }
+
+    // 2. Fallback JSON Blob Cloud Sync
     try {
         await fetch(`https://jsonblob.com/api/jsonBlob/${userId}`, {
             method: 'PUT',
@@ -327,6 +401,84 @@ async function syncUserDataToCloud(userId, data) {
 }
 
 async function fetchCloudDataForUser(userId) {
+    if (!userId) return null;
+
+    // 1. If Supabase is connected, fetch from Supabase PostgreSQL tables
+    if (supabaseClient) {
+        try {
+            const [cRes, pRes, tRes, iRes, eRes] = await Promise.all([
+                supabaseClient.from('clients').select('*').eq('user_id', userId),
+                supabaseClient.from('projects').select('*').eq('user_id', userId),
+                supabaseClient.from('tasks').select('*').eq('user_id', userId),
+                supabaseClient.from('invoices').select('*').eq('user_id', userId),
+                supabaseClient.from('expenses').select('*').eq('user_id', userId)
+            ]);
+
+            if (!cRes.error && cRes.data && cRes.data.length > 0) {
+                const cloudData = {
+                    clients: cRes.data.map(c => ({
+                        id: c.id,
+                        name: c.name,
+                        company: c.company,
+                        phone: c.phone,
+                        email: c.email,
+                        industry: c.industry,
+                        contractType: c.contract_type,
+                        status: c.status,
+                        socials: c.socials,
+                        notes: c.notes
+                    })),
+                    projects: (pRes.data || []).map(p => ({
+                        id: p.id,
+                        name: p.name,
+                        clientId: p.client_id,
+                        category: p.category,
+                        priority: p.priority,
+                        status: p.status,
+                        value: p.value,
+                        shootDate: p.shoot_date,
+                        deadline: p.deadline,
+                        cloudUrl: p.cloud_url,
+                        desc: p.desc_text
+                    })),
+                    tasks: (tRes.data || []).map(t => ({
+                        id: t.id,
+                        title: t.title,
+                        projectId: t.project_id,
+                        assignee: t.assignee,
+                        dueDate: t.due_date,
+                        priority: t.priority,
+                        status: t.status
+                    })),
+                    invoices: (iRes.data || []).map(i => ({
+                        id: i.id,
+                        clientId: i.client_id,
+                        number: i.number,
+                        date: i.date,
+                        dueDate: i.due_date,
+                        amount: i.amount,
+                        method: i.method,
+                        status: i.status,
+                        items: i.items || []
+                    })),
+                    expenses: (eRes.data || []).map(e => ({
+                        id: e.id,
+                        title: e.title,
+                        category: e.category,
+                        amount: e.amount,
+                        date: e.date,
+                        projectId: e.project_id
+                    }))
+                };
+                localStorage.setItem(getUserStorageKey(userId), JSON.stringify(cloudData));
+                return cloudData;
+            }
+        } catch (err) {
+            console.warn('Supabase fetch warning:', err);
+        }
+    }
+
+    // 2. Fallback JSON Blob fetch
     try {
         const res = await fetch(`https://jsonblob.com/api/jsonBlob/${userId}`);
         if (res.ok) {
