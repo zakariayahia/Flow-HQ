@@ -286,10 +286,31 @@ function getInitialSeedData() {
    AUTHENTICATION & STORAGE SERVICE (ISOLATED DATA PER USER)
    ========================================================================== */
 
-function initApp() {
+async function initApp() {
     renderDemoAccountsGrid();
+
+    // 1. Check Supabase Active Auth Session
+    if (supabaseClient) {
+        try {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (session && session.user) {
+                currentUser = {
+                    id: session.user.id,
+                    name: session.user.user_metadata?.name || session.user.email.split('@')[0],
+                    email: session.user.email,
+                    role: session.user.user_metadata?.role || 'Admin',
+                    avatar: session.user.user_metadata?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
+                };
+                hideAuthScreen();
+                await loadUserDataAndRender();
+                return;
+            }
+        } catch (e) {
+            console.warn('Supabase session check error:', e);
+        }
+    }
     
-    // Check saved active session
+    // 2. Check saved active local session
     const savedUserId = localStorage.getItem('nexus_current_user_id');
     if (savedUserId) {
         const userList = getRegisteredUsers();
@@ -297,7 +318,7 @@ function initApp() {
         if (user) {
             currentUser = user;
             hideAuthScreen();
-            loadUserDataAndRender();
+            await loadUserDataAndRender();
             return;
         }
     }
@@ -324,11 +345,23 @@ function getUserStorageKey(userId) {
     return `nexus_crm_data_${userId}`;
 }
 
+function getEmptyDataStructure() {
+    return {
+        clients: [],
+        projects: [],
+        tasks: [],
+        invoices: [],
+        expenses: [],
+        notes: []
+    };
+}
+
 function getUserData(userId) {
     const key = getUserStorageKey(userId);
     const data = localStorage.getItem(key);
     if (!data) {
-        const initial = getInitialSeedData();
+        const isDemo = userId && (userId === 'user_admin' || userId === 'user_manager' || userId === 'user_employee');
+        const initial = isDemo ? getInitialSeedData() : getEmptyDataStructure();
         localStorage.setItem(key, JSON.stringify(initial));
         return initial;
     }
@@ -494,35 +527,82 @@ async function fetchCloudDataForUser(userId) {
     return null;
 }
 
-// Auth Actions
-function handleAuthSubmit(event) {
+// Auth Actions (Supabase Auth + Local Fallback)
+async function handleAuthSubmit(event) {
     event.preventDefault();
     let email = document.getElementById('auth-email').value.trim();
     if (!email) email = 'admin@agency.com';
-    const password = document.getElementById('auth-password').value;
+    let password = document.getElementById('auth-password').value || 'nexus123456';
     const isSignUp = document.getElementById('name-group').style.display !== 'none';
 
-    let users = getRegisteredUsers();
+    if (supabaseClient) {
+        try {
+            if (isSignUp) {
+                const name = document.getElementById('auth-name').value.trim() || 'أحمد علي';
+                const role = document.getElementById('auth-role').value || 'Admin';
+                const { data: authData, error } = await supabaseClient.auth.signUp({
+                    email: email,
+                    password: password,
+                    options: { data: { name: name, role: role } }
+                });
+                if (error) {
+                    alert('تنبيه تسجيل الدخول: ' + error.message);
+                    return;
+                }
+                if (authData.user) {
+                    currentUser = {
+                        id: authData.user.id,
+                        name: name,
+                        email: email,
+                        role: role,
+                        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
+                    };
+                }
+            } else {
+                const { data: authData, error } = await supabaseClient.auth.signInWithPassword({
+                    email: email,
+                    password: password
+                });
+                if (error && error.message.includes('Invalid login credentials')) {
+                    // Auto signup for first-time login
+                    const { data: signUpData, error: signUpErr } = await supabaseClient.auth.signUp({
+                        email: email,
+                        password: password,
+                        options: { data: { name: email.split('@')[0], role: 'Admin' } }
+                    });
+                    if (!signUpErr && signUpData.user) {
+                        currentUser = {
+                            id: signUpData.user.id,
+                            name: email.split('@')[0],
+                            email: email,
+                            role: 'Admin',
+                            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
+                        };
+                    } else if (error) {
+                        alert('تنبيه الدخول: ' + error.message);
+                        return;
+                    }
+                } else if (authData && authData.user) {
+                    currentUser = {
+                        id: authData.user.id,
+                        name: authData.user.user_metadata?.name || email.split('@')[0],
+                        email: email,
+                        role: authData.user.user_metadata?.role || 'Admin',
+                        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
+                    };
+                }
+            }
+        } catch (e) {
+            console.warn('Supabase Auth error:', e);
+        }
+    }
 
-    if (isSignUp) {
-        const name = document.getElementById('auth-name').value.trim() || 'أحمد علي';
-        const role = document.getElementById('auth-role').value;
-        
-        const newUser = {
-            id: 'user_' + Date.now(),
-            name: name,
-            email: email,
-            role: role,
-            avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80'
-        };
-        users.push(newUser);
-        saveRegisteredUsers(users);
-        currentUser = newUser;
-    } else {
+    if (!currentUser) {
+        let users = getRegisteredUsers();
         let user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
         if (!user) {
             user = {
-                id: 'user_' + Date.now(),
+                id: 'user_' + email.replace(/[^a-zA-Z0-9]/g, '_'),
                 name: email.split('@')[0] || 'أحمد علي',
                 email: email,
                 role: 'Admin',
@@ -536,21 +616,35 @@ function handleAuthSubmit(event) {
 
     localStorage.setItem('nexus_current_user_id', currentUser.id);
     hideAuthScreen();
-    loadUserDataAndRender();
+    await loadUserDataAndRender();
 }
 
-function loginAsDemoUser(userId) {
+async function loginAsDemoUser(userId) {
     const users = getRegisteredUsers();
     const user = users.find(u => u.id === userId);
     if (user) {
+        if (supabaseClient) {
+            try {
+                const { data: authData } = await supabaseClient.auth.signInWithPassword({
+                    email: user.email,
+                    password: 'nexus123456'
+                });
+                if (authData && authData.user) {
+                    user.id = authData.user.id;
+                }
+            } catch (e) {}
+        }
         currentUser = user;
         localStorage.setItem('nexus_current_user_id', currentUser.id);
         hideAuthScreen();
-        loadUserDataAndRender();
+        await loadUserDataAndRender();
     }
 }
 
-function logout() {
+async function logout() {
+    if (supabaseClient) {
+        try { await supabaseClient.auth.signOut(); } catch (e) {}
+    }
     currentUser = null;
     localStorage.removeItem('nexus_current_user_id');
     showAuthScreen();
@@ -1326,10 +1420,59 @@ function saveTask(event) {
     renderCurrentView();
 }
 
-function deleteTask(id) {
+async function deleteTask(id) {
+    if (!confirm('هل أنت تأكد من حذف هذه المهمة نهائياً؟')) return;
     const data = getUserData(currentUser.id);
     data.tasks = data.tasks.filter(t => t.id !== id);
     saveUserData(data);
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('tasks').delete().eq('id', id).eq('user_id', currentUser.id);
+        } catch (e) { console.warn('Supabase task delete warning:', e); }
+    }
+
+    renderCurrentView();
+}
+
+async function deleteProject(id) {
+    if (!confirm('هل أنت متأكد من حذف هذا المشروع وكافة مهامه ومصاريفه نهائياً؟')) return;
+    const data = getUserData(currentUser.id);
+    
+    data.projects = data.projects.filter(p => p.id !== id);
+    data.tasks = data.tasks.filter(t => t.projectId !== id);
+    if (data.expenses) data.expenses = data.expenses.filter(e => e.projectId !== id);
+
+    saveUserData(data);
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('projects').delete().eq('id', id).eq('user_id', currentUser.id);
+        } catch (e) { console.warn('Supabase project delete warning:', e); }
+    }
+
+    renderCurrentView();
+}
+
+async function deleteClient(id) {
+    if (!confirm('هل أنت متأكد من حذف هذا العميل وكافة مشاريعه وفواتيره نهائياً؟')) return;
+    const data = getUserData(currentUser.id);
+    
+    const clientProjIds = data.projects.filter(p => p.clientId === id).map(p => p.id);
+    
+    data.clients = data.clients.filter(c => c.id !== id);
+    data.projects = data.projects.filter(p => p.clientId !== id);
+    data.tasks = data.tasks.filter(t => !clientProjIds.includes(t.projectId));
+    data.invoices = data.invoices.filter(i => i.clientId !== id);
+
+    saveUserData(data);
+
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('clients').delete().eq('id', id).eq('user_id', currentUser.id);
+        } catch (e) { console.warn('Supabase client delete warning:', e); }
+    }
+
     renderCurrentView();
 }
 
@@ -1396,6 +1539,7 @@ function renderFinancialsView(data) {
                 <td><span class="badge ${inv.status === 'Paid' ? 'badge-success' : 'badge-warning'}">${inv.status}</span></td>
                 <td>
                     <button class="btn btn-secondary btn-sm" onclick="previewInvoice('${inv.id}')"><i data-lucide="eye"></i> معاينة</button>
+                    <button class="btn btn-secondary btn-sm" style="color: var(--danger);" onclick="deleteInvoice('${inv.id}')" title="حذف الفاتورة"><i data-lucide="trash-2"></i></button>
                 </td>
             </tr>
         `;
@@ -1451,14 +1595,34 @@ function saveExpense(event) {
     renderCurrentView();
 }
 
-function deleteExpense(id) {
-    if (!confirm('هل أنت تأكد من حذف هذا المصروف؟')) return;
+async function deleteExpense(id) {
+    if (!confirm('هل أنت متأكد من حذف هذا المصروف نهائياً؟')) return;
     const data = getUserData(currentUser.id);
     if (data.expenses) {
         data.expenses = data.expenses.filter(e => e.id !== id);
         saveUserData(data);
-        renderCurrentView();
     }
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('expenses').delete().eq('id', id).eq('user_id', currentUser.id);
+        } catch (e) { console.warn('Supabase expense delete warning:', e); }
+    }
+    renderCurrentView();
+}
+
+async function deleteInvoice(id) {
+    if (!confirm('هل أنت متأكد من حذف هذه الفاتورة نهائياً؟')) return;
+    const data = getUserData(currentUser.id);
+    if (data.invoices) {
+        data.invoices = data.invoices.filter(i => i.id !== id);
+        saveUserData(data);
+    }
+    if (supabaseClient) {
+        try {
+            await supabaseClient.from('invoices').delete().eq('id', id).eq('user_id', currentUser.id);
+        } catch (e) { console.warn('Supabase invoice delete warning:', e); }
+    }
+    renderCurrentView();
 }
 
 function openInvoiceModal() {
